@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <h1>Critical Reader</h1>
+      <button id="settings" class="icon" title="Settings" aria-label="Settings">&#9881;</button>
+    </div>
+    <div id="pageTitle" class="muted small"></div>
+    <div class="actions">
+      <button id="analyze" class="primary">Analyze page</button>
+      <button id="reanalyze" title="Run the AI again, ignoring the cache">Re-run</button>
+      <button id="cancel" hidden>Stop</button>
+    </div>
+    <div id="status" class="small"></div>
+    <div id="progress" hidden><div id="bar"></div></div>
+    <ul id="notes" class="small"></ul>
+  </header>
+
+  <section id="filters" hidden>
+    <div id="chips"></div>
+    <label class="conf small">
+      <span>Hide AI findings below</span>
+      <input type="range" id="conf" min="0.5" max="0.95" step="0.05">
+      <span id="confVal"></span>
+    </label>
+  </section>
+
+  <section id="list"></section>
+
+  <section id="empty" class="muted">
+    <p>Open an article and click <b>Analyze page</b>.</p>
+    <p class="small">Colour-coded highlights appear in the text. Click one to see why it was flagged and what to ask yourself. Without an API key only the quick checks run.</p>
+  </section>
+
+  <section id="similar" hidden>
+    <h2>Similar content elsewhere <span class="badge mock">MOCKUP</span></h2>
+    <p class="muted small">The web search is simulated with made-up pages on <code>.example</code> domains. Picking the search phrases and scoring the overlap are real.</p>
+    <button id="findSimilar">Find similar content</button>
+    <div id="similarOut"></div>
+  </section>
+
+  <script src="../shared/taxonomy.js"></script>
+  <script src="../shared/util.js"></script>
+  <script src="sidebar.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "Critical Reader",
+  "version": "0.1.0",
+  "description": "Highlights logical fallacies, manipulation techniques and weak evidence in web articles, with explanations that help you read critically.",
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "menus"
+  ],
+  "host_permissions": [
+    "https://integrate.api.nvidia.com/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "shared/taxonomy.js",
+      "shared/util.js",
+      "background/heuristics.js",
+      "background/providers/nvidia.js",
+      "background/analyze.js",
+      "background/similarity.js",
+      "background/background.js"
+    ]
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Critical Reader",
+    "default_icon": "icons/icon.svg"
+  },
+  "sidebar_action": {
+    "default_panel": "sidebar/sidebar.html",
+    "default_title": "Critical Reader",
+    "default_icon": "icons/icon.svg",
+    "open_at_install": false
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "analyze-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Analyze the current page"
+    }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "critical-reader@example.org",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "websiteContent"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}

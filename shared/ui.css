@@ -1,0 +1,54 @@
+/* Shared styles for popup, sidebar and options pages. */
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f6f8fa;
+  --fg: #1f2328;
+  --muted: #59636e;
+  --border: #d1d9e0;
+  --accent: #0b6bcb;
+  --accent-fg: #ffffff;
+  --danger: #c62828;
+  --ok: #1a7f37;
+  --warn-bg: #fff8c5;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1b22;
+    --bg-soft: #26252d;
+    --fg: #e8e6ed;
+    --muted: #a5a2ad;
+    --border: #3d3b45;
+    --accent: #58a6ff;
+    --accent-fg: #0d1117;
+    --danger: #ff7b72;
+    --ok: #3fb950;
+    --warn-bg: #3b2f00;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+h1 { font-size: 15px; margin: 0 0 8px; }
+h2 { font-size: 13px; margin: 0 0 6px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+button {
+  font: inherit; border: 1px solid var(--border); background: var(--bg-soft); color: var(--fg);
+  border-radius: 6px; padding: 6px 10px; cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+input[type="text"], input[type="password"], input[type="number"], select {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; width: 100%;
+}
+.badge {
+  display: inline-block; border: 1px solid var(--border); border-radius: 999px;
+  padding: 0 7px; font-size: 11px; font-weight: 600; vertical-align: middle;
+}
+.badge.mock { background: var(--warn-bg); }
+.error { color: var(--danger); }
+.ok { color: var(--ok); }

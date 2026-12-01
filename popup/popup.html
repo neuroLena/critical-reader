@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body { width: 270px; padding: 12px; }
+    button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Critical Reader</h1>
+  <button id="analyze" class="primary">Analyze this page</button>
+  <button id="analyzeSel">Analyze selected text only</button>
+  <button id="sidebar">Open sidebar</button>
+  <p id="keyStatus" class="muted small"></p>
+  <div class="row">
+    <a href="#" id="settings">Settings</a>
+    <span class="muted small">Alt+Shift+C</span>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Critical Reader settings</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body { max-width: 640px; margin: 24px auto; padding: 0 16px 60px; font-size: 14px; }
+    fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 16px; padding: 12px 14px; }
+    legend { font-weight: 600; padding: 0 4px; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    label.inline { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+    label.inline input { width: auto; }
+    .hint { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row input { flex: 1; }
+    .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    #msg { margin-top: 10px; min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <h1>Critical Reader settings</h1>
+
+  <fieldset>
+    <legend>NVIDIA API (free)</legend>
+    <label for="apiKey">API key</label>
+    <div class="row">
+      <input type="password" id="apiKey" placeholder="nvapi-..." autocomplete="off" spellcheck="false">
+      <button id="toggleKey" type="button">Show</button>
+    </div>
+    <p class="hint">Create a free personal key at <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener">build.nvidia.com</a> (NVIDIA Developer Program). Free use is rate-limited. The key is stored only in this browser profile and is sent only to integrate.api.nvidia.com.</p>
+
+    <label for="model">Model</label>
+    <select id="model"></select>
+    <label for="customModel">Custom model ID (optional, overrides the list)</label>
+    <input type="text" id="customModel" placeholder="e.g. another chat model ID from build.nvidia.com" spellcheck="false">
+    <p class="hint">Nemotron models officially support English, Spanish, French, German, Italian and Japanese. For other languages (for example Russian), results may be weaker. Try a multilingual model from the catalogue here.</p>
+
+    <label for="embedModel">Embedding model (used by "similar content")</label>
+    <input type="text" id="embedModel" list="embedList" spellcheck="false">
+    <datalist id="embedList"></datalist>
+
+    <div class="buttons">
+      <button id="grant" type="button">Grant API access</button>
+      <button id="test" type="button">Test connection</button>
+      <span id="permState" class="small muted"></span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Analysis</legend>
+    <div class="grid">
+      <div>
+        <label for="outputLanguage">Language of explanations</label>
+        <select id="outputLanguage">
+          <option value="auto">Same as the page (English/Russian)</option>
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+        </select>
+      </div>
+      <div>
+        <label for="minConfidence">Default: hide AI findings below</label>
+        <select id="minConfidence">
+          <option value="0.5">50%</option>
+          <option value="0.55">55%</option>
+          <option value="0.6">60%</option>
+          <option value="0.7">70%</option>
+          <option value="0.8">80%</option>
+        </select>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Advanced</legend>
+    <div class="grid">
+      <div>
+        <label for="maxChunkChars">Characters per AI request</label>
+        <input type="number" id="maxChunkChars" min="1000" max="20000" step="500">
+      </div>
+      <div>
+        <label for="maxPageChars">Max characters per page</label>
+        <input type="number" id="maxPageChars" min="2000" max="200000" step="1000">
+      </div>
+      <div>
+        <label for="concurrency">Parallel requests</label>
+        <input type="number" id="concurrency" min="1" max="4" step="1">
+      </div>
+      <div>
+        <label for="maxIssuesPerChunk">Max findings per request</label>
+        <input type="number" id="maxIssuesPerChunk" min="1" max="20" step="1">
+      </div>
+    </div>
+    <label class="inline"><input type="checkbox" id="useGuidedJson"> Ask the API to enforce the JSON schema (guided_json). Turned off automatically if the model rejects it.</label>
+    <label class="inline"><input type="checkbox" id="thinking"> Let the model "think" first (slower, sometimes more careful)</label>
+    <div class="buttons">
+      <button id="allSites" type="button">Allow analysis from the sidebar on any site</button>
+      <button id="clearCache" type="button">Clear cached results</button>
+    </div>
+    <p class="hint">By default Firefox only gives the add-on access to a page when you click its toolbar button, the right-click menu entry or press Alt+Shift+C. "Allow on any site" lets the sidebar's Analyze button work on its own.</p>
+  </fieldset>
+
+  <div class="buttons">
+    <button id="save" class="primary" type="button">Save</button>
+  </div>
+  <div id="msg" class="small"></div>
+
+  <script src="options.js"></script>
+</body>
+</html>
