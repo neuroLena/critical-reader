@@ -63,12 +63,21 @@
       .join('\n\n');
   }
 
-  function buildSystemPrompt({ language, maxIssues }) {
+  const SOCIAL_NOTE = `
+The text is a social-media thread: an original post, sometimes earlier posts it replies to, and replies. Each post has its own author.
+- Judge each post on its own terms; replies respond to the original post.
+- Short, informal, sarcastic or rude replies are not automatically issues. Flag them only when they use a specific technique (for example ad hominem, whataboutism, straw man of the original post, bandwagon, loaded language aimed at a group).
+- "speaker": "author" means the person who wrote that post; use "quoted" only when a post quotes someone else.
+- Many replies repeating the same wording can be a sign of coordinated posting: mention it in the explanation of one of them if you notice it.
+`;
+
+  function buildSystemPrompt({ language, maxIssues, site }) {
     const langName = LANGUAGE_NAMES[language] || 'English';
+    const social = site === 'x' ? SOCIAL_NOTE : '';
     return `You are a careful critical-thinking assistant. You read articles and point out specific passages where the reasoning or presentation could mislead a reader. You are fair: you do not flag ordinary persuasion, clearly labelled opinion or properly sourced claims.
 
 You receive numbered sentences like "[s12] text". Report problems ONLY in those numbered sentences.
-
+${social}
 Issue types (use exactly these ids in "type"):
 
 ${typeListForPrompt()}
@@ -86,16 +95,34 @@ Rules:
 10. Output a single JSON object and nothing else: {"issues": [...]}. If nothing qualifies, output {"issues": []}.`;
   }
 
+  const ROLE_LABEL = { post: 'original post', reply: 'reply', earlier: 'earlier post in the thread' };
+
+  function formatLines(chunk) {
+    const out = [];
+    let lastPost = null;
+    for (const s of chunk) {
+      if (s.post && s.post.index !== lastPost) {
+        lastPost = s.post.index;
+        const when = s.post.time ? ' \u00b7 ' + s.post.time.slice(0, 10) : '';
+        out.push(`--- Post ${s.post.index} \u00b7 ${ROLE_LABEL[s.post.role] || s.post.role} by ${s.post.author || 'unknown'}${when} ---`);
+      }
+      out.push(`[${s.id}]${s.heading ? ' (heading)' : ''} ${s.text}`);
+    }
+    return out.join('\n');
+  }
+
   function buildUserPrompt({ meta, lede, chunk, index, total }) {
-    const lines = chunk.map((s) => `[${s.id}]${s.heading ? ' (heading)' : ''} ${s.text}`).join('\n');
-    // Later batches get the article's opening as context; the first batch already contains it.
+    const lines = formatLines(chunk);
+    // Later batches get the opening (or, on X, the original post) as context; the first batch already contains it.
+    const what = meta.site === 'x' ? 'The original post' : 'Opening of the article';
     const context = index > 0
-      ? `Opening of the article, for context only (do not report issues from it unless they appear in the numbered sentences below):
+      ? `${what}, for context only (do not report issues from it unless they appear in the numbered sentences below):
 """${lede}"""
 
 `
       : '';
-    return `Article title: ${meta.title || '(unknown)'}
+    const title = meta.site === 'x' && meta.x ? `X thread started by ${meta.x.mainAuthor}` : meta.title || '(unknown)';
+    return `${meta.site === 'x' ? 'Source' : 'Article title'}: ${title}
 URL: ${meta.url || '(unknown)'}
 
 ${context}Sentences to review (batch ${index + 1} of ${total}):
@@ -138,6 +165,7 @@ ${lines}`;
    */
   function validateIssues(json, chunk, { minConfidence = 0.5, model = '' } = {}) {
     const ids = new Set(chunk.map((s) => s.id));
+    const segById = new Map(chunk.map((s) => [s.id, s]));
     const raw = Array.isArray(json?.issues) ? json.issues : Array.isArray(json) ? json : [];
     const out = [];
     const dropped = [];
@@ -169,10 +197,15 @@ ${lines}`;
         readerQuestion: CRUtil.truncate(CRUtil.squash(r.reader_question ?? r.readerQuestion), 300),
         charitableReading: CRUtil.truncate(CRUtil.squash(r.charitable_reading ?? r.charitableReading), 300),
         source: 'ai',
-        model
+        model,
+        ...(segById.get(segId).post ? { post: postSummary(segById.get(segId).post) } : {})
       });
     }
     return { issues: out, dropped };
+  }
+
+  function postSummary(p) {
+    return { index: p.index, author: p.author, role: p.role, id: p.id };
   }
 
   /** Removes near-duplicates: same segment + same type + overlapping quote. */
@@ -200,8 +233,9 @@ ${lines}`;
     const language = resolveLanguage(settings.outputLanguage, meta.lang);
     const model = effectiveModel(settings);
     const chunks = buildChunks(segments, settings.maxChunkChars);
-    const lede = CRUtil.truncate(segments.slice(0, 6).map((s) => s.text).join(' '), 700);
-    const system = buildSystemPrompt({ language, maxIssues: settings.maxIssuesPerChunk });
+    const mainPost = segments.filter((s) => s.post && s.post.role === 'post');
+    const lede = CRUtil.truncate((mainPost.length ? mainPost : segments.slice(0, 6)).map((s) => s.text).join(' '), 700);
+    const system = buildSystemPrompt({ language, maxIssues: settings.maxIssuesPerChunk, site: meta.site });
     const schema = buildSchema(settings.maxIssuesPerChunk);
 
     let next = 0;
@@ -253,6 +287,7 @@ ${lines}`;
     buildUserPrompt,
     buildSchema,
     validateIssues,
+    postSummary,
     dedupe,
     analyzeWithLLM
   };

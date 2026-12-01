@@ -181,9 +181,110 @@
    * Requires adding "https://api.search.brave.com/*" to host_permissions.
    */
 
+  // ---------- X: search for copies of the thread's posts (real, uses the X API) ----------
+
+  /** Groups sentences by post and picks up to n posts worth searching for (original post first). */
+  function xQueryPlan(segments, n = 3) {
+    const byPost = new Map();
+    for (const s of segments) {
+      if (!s.post) continue;
+      const p = byPost.get(s.post.index) || { info: s.post, sentences: [] };
+      p.sentences.push(s);
+      byPost.set(s.post.index, p);
+    }
+    const score = (t) => distinctiveness(t) || CRUtil.words(t).length * 0.5;
+    const all = [...byPost.values()]
+      .map((p) => ({ ...p, text: p.sentences.map((s) => s.text).join(' '), key: CRUtil.normalize(p.sentences.map((s) => s.text).join(' ')) }))
+      .filter((p) => CRUtil.words(p.text).length >= 6);
+    // Text posted by several accounts in this thread is the most interesting thing to search for.
+    const count = new Map();
+    for (const p of all) count.set(p.key, (count.get(p.key) || 0) + 1);
+    const seenKeys = new Set();
+    const posts = all.filter((p) => (seenKeys.has(p.key) ? false : seenKeys.add(p.key)));
+    const main = posts.find((p) => p.info.role === 'post');
+    const others = posts
+      .filter((p) => p !== main)
+      .sort((a, b) => count.get(b.key) - count.get(a.key) || score(b.text) - score(a.text));
+    const plan = [];
+    for (const p of [main, ...others]) {
+      if (!p || plan.length >= n) continue;
+      const best = p.sentences.slice().sort((a, b) => score(b.text) - score(a.text))[0];
+      // Short posts: search their opening words; longer ones: their most specific sentence.
+      const source = p.text.split(/\s+/).length <= 15 || best.text.split(/\s+/).length < 4 ? p.text : best.text;
+      const query = CRXApi.phraseQuery(source);
+      if (!query) continue;
+      plan.push({ author: p.info.author, role: p.info.role, postId: p.info.id, text: p.text, query });
+    }
+    return plan;
+  }
+
+  async function findOnX({ meta, segments, settings, token, signal }) {
+    const plan = xQueryPlan(segments, 3);
+    if (!plan.length) throw new Error('These posts are too short to search for copies (at least 6 words are needed).');
+    const ownIds = new Set((meta.x && meta.x.postIds) || []);
+    const found = new Map();
+    let read = 0;
+    for (let i = 0; i < plan.length; i++) {
+      const { posts } = await CRXApi.searchRecent({ token, query: plan[i].query, maxResults: 10, signal });
+      read += posts.length;
+      for (const p of posts) {
+        if (p.id === plan[i].postId || found.has(p.id)) continue;
+        found.set(p.id, { ...p, planIndex: i });
+      }
+    }
+    const cands = [...found.values()];
+
+    let embeddings = null;
+    let embedNote = '';
+    if (settings.apiKey && cands.length) {
+      try {
+        const texts = [...plan.map((p) => p.text), ...cands.map((c) => c.text)].map((t) => t.slice(0, 4000));
+        embeddings = await CRNvidia.embed({ apiKey: settings.apiKey, model: settings.embedModel, texts, signal });
+      } catch (e) {
+        embedNote = 'Meaning similarity unavailable: ' + e.message;
+      }
+    }
+
+    const results = cands.map((c, i) => {
+      const src = plan[c.planIndex];
+      const o = overlap(shingles(src.text, 3), shingles(c.text, 3)); // posts are short: 3-word shingles
+      const cos = embeddings ? cosine(embeddings[c.planIndex], embeddings[plan.length + i]) : null;
+      return {
+        title: `Post from ${c.created_at ? c.created_at.slice(0, 10) : 'the last 7 days'}`,
+        url: `https://x.com/i/web/status/${c.id}`,
+        domain: 'x.com',
+        published: c.created_at ? c.created_at.slice(0, 16).replace('T', ' ') : '',
+        matchedQuery: src.query,
+        sourceAuthor: src.author,
+        sameThread: ownIds.has(c.conversation_id),
+        mock: false,
+        containment: o.containment,
+        jaccard: o.jaccard,
+        cosine: cos,
+        verdict: verdict({ containment: o.containment, cosine: cos }),
+        matches: [],
+        snippet: CRUtil.truncate(c.text, 220)
+      };
+    });
+    results.sort((a, b) => b.containment - a.containment || (b.cosine ?? 0) - (a.cosine ?? 0));
+
+    return {
+      provider: 'x',
+      queries: plan.map((p) => p.query),
+      querySources: plan.map((p) => `${p.author} (${p.role === 'post' ? 'original post' : p.role})`),
+      results: results.slice(0, 15),
+      embedNote,
+      costNote: `Read ${read} post(s) from the X API (about $${(read * CRXApi.COST_PER_POST).toFixed(3)}).`
+    };
+  }
+
   // ---------- main ----------
 
-  async function findSimilar({ meta, segments, settings, provider = MockSearchProvider, signal }) {
+  async function findSimilar({ meta, segments, settings, provider, xToken, signal }) {
+    if (!provider && meta.site === 'x' && xToken) {
+      return findOnX({ meta, segments, settings, token: xToken, signal });
+    }
+    provider = provider || MockSearchProvider;
     const picks = pickQuerySentences(segments, 4);
     const queries = picks.map((s) => toQuery(s.text));
     const pageText = segments.map((s) => s.text).join(' ');
@@ -230,6 +331,8 @@
 
   globalThis.CRSimilarity = {
     findSimilar,
+    findOnX,
+    xQueryPlan,
     pickQuerySentences,
     toQuery,
     shingles,

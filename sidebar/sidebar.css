@@ -32,6 +32,7 @@ button.icon { padding: 2px 8px; font-size: 15px; }
 .item.signal { opacity: .85; }
 .item .row1 { display: flex; gap: 6px; align-items: baseline; font-weight: 600; }
 .item .row1 .meta { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.item .row1 .who { font-weight: 400; color: var(--muted); font-size: 11px; }
 .item .quote { font-style: italic; color: var(--muted); margin: 3px 0; }
 .item .expl { font-size: 12px; }
 .item.missing { cursor: default; opacity: .6; }
@@ -40,7 +41,7 @@ button.icon { padding: 2px 8px; font-size: 15px; }
 #similarOut { margin-top: 8px; }
 .queries { margin: 4px 0 8px; padding-left: 16px; font-size: 12px; }
 .sim { border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 8px; }
-.sim .t { font-weight: 600; }
+.sim .t { font-weight: 600; display: block; }
 .sim .verdict { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 600; margin: 4px 0; }
 .verdict.copy { background: #ffd8d8; color: #8b1111; }
 .verdict.partial { background: #ffe8c2; color: #7a4100; }

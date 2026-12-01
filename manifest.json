@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Critical Reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Highlights logical fallacies, manipulation techniques and weak evidence in web articles, with explanations that help you read critically.",
   "icons": {
     "48": "icons/icon.svg",
@@ -14,7 +14,8 @@
     "menus"
   ],
   "host_permissions": [
-    "https://integrate.api.nvidia.com/*"
+    "https://integrate.api.nvidia.com/*",
+    "https://api.x.com/*"
   ],
   "optional_host_permissions": [
     "<all_urls>"
@@ -23,8 +24,10 @@
     "scripts": [
       "shared/taxonomy.js",
       "shared/util.js",
+      "background/env.js",
       "background/heuristics.js",
       "background/providers/nvidia.js",
+      "background/providers/x.js",
       "background/analyze.js",
       "background/similarity.js",
       "background/background.js"

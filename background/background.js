@@ -5,6 +5,7 @@ const CONTENT_FILES = [
   'vendor/Readability.js',
   'shared/taxonomy.js',
   'shared/util.js',
+  'content/sites/x.js',
   'content/extract.js',
   'content/anchor.js',
   'content/highlight.js',
@@ -127,6 +128,12 @@ async function ensureInjected(tabId) {
 
 function friendlyError(e) {
   const m = String(e && e.message ? e.message : e);
+  if (e && e.source === 'x') {
+    if (e.status === 401) return 'X API rejected the bearer token (401). Check X_BEARER_TOKEN in the .env file, then click Reload in about:debugging.';
+    if (e.status === 402 || e.status === 403) return 'X API refused the request (' + e.status + '). Usually this means no credits left or the app lacks access. Check console.x.com. (' + m + ')';
+    if (e.status === 429) return 'X API rate limit reached. Wait 15 minutes and try again.';
+    return m;
+  }
   if (/host permission|cannot access|not allowed|permission denied|Missing host|about:|moz-extension|is not supported/i.test(m)) {
     return 'Firefox did not give the add-on access to this page. Click the Critical Reader toolbar button while on the page (or allow all sites in Settings). Built-in pages such as about:, addons.mozilla.org and the PDF viewer cannot be analysed.';
   }
@@ -194,6 +201,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
       selectionOnly,
       maxChars: settings.maxPageChars
     });
+    if (ex && ex.meta && ex.meta.error) throw new Error(ex.meta.error);
     if (!ex || !ex.segments || !ex.segments.length) {
       throw new Error(selectionOnly
         ? 'No text selected. Select a passage first, then use "Analyze selection".'
@@ -205,8 +213,19 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
       lang: ex.meta.lang,
       extractor: ex.meta.extractor,
       segmentCount: ex.segments.length,
-      truncated: ex.meta.truncated
+      truncated: ex.meta.truncated,
+      site: ex.meta.site || '',
+      x: ex.meta.x || null
     });
+    if (ex.meta.x && ex.meta.x.truncatedPosts) {
+      st.notes.push(`${ex.meta.x.truncatedPosts} post(s) are cut off with \u201cShow more\u201d; only the visible part was analysed.`);
+    }
+    if (ex.meta.site === 'x') {
+      st.notes.push(`Analysed ${ex.meta.x.postCount} post(s) currently loaded on the page. Scroll down to load more replies, then run it again.`);
+    }
+    // Remember which post each sentence came from, so findings can show the author.
+    const postBySeg = new Map(ex.segments.filter((s) => s.post).map((s) => [s.id, CRAnalyze.postSummary(s.post)]));
+    const withPost = (list) => list.map((i) => (postBySeg.has(i.segmentId) ? { ...i, post: postBySeg.get(i.segmentId) } : i));
     if (ex.meta.truncated) st.notes.push(`Long page: only the first ${settings.maxPageChars.toLocaleString()} characters were analysed.`);
     await browser.storage.session.set({ ['seg:' + tabId]: { meta: ex.meta, segments: ex.segments } });
 
@@ -214,7 +233,9 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
     st.language = language;
 
     // 1) Quick local checks: instant feedback, no network.
-    await addIssues(st, CRHeuristics.run(ex.segments, language));
+    const signals = CRHeuristics.run(ex.segments, language);
+    if (ex.meta.site === 'x') signals.push(...CRHeuristics.runThread(ex.segments, language));
+    await addIssues(st, withPost(signals));
 
     // 2) LLM analysis.
     if (!settings.apiKey) {
@@ -235,7 +256,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
       const cached = (await browser.storage.local.get(cacheKey))[cacheKey];
       if (cached) {
         st.fromCache = true;
-        await addIssues(st, cached.issues);
+        await addIssues(st, withPost(cached.issues));
         st.status = 'done';
         return;
       }
@@ -312,7 +333,11 @@ async function runFindSimilar(tabId) {
   jobs.set('sim:' + tabId, new AbortController());
   try {
     const settings = await getSettings();
-    const r = await CRSimilarity.findSimilar({ meta: seg.meta, segments: seg.segments, settings });
+    const xToken = seg.meta.site === 'x' ? await CREnv.xToken({ fresh: true }) : '';
+    const r = await CRSimilarity.findSimilar({ meta: seg.meta, segments: seg.segments, settings, xToken });
+    if (seg.meta.site === 'x' && !xToken) {
+      r.embedNote = [r.embedNote, 'Simulated. Put X_BEARER_TOKEN in the .env file to search X for real copies of these posts.'].filter(Boolean).join(' ');
+    }
     st.similar = { status: 'done', ...r };
   } catch (e) {
     st.similar = { status: 'error', error: friendlyError(e) };
@@ -350,6 +375,11 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     case 'cr:clearCache':
       return browser.storage.local.get(null).then((all) =>
         browser.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('cache:'))).then(() => ({ ok: true })));
+    case 'cr:envStatus':
+      return CREnv.xToken({ fresh: true }).then((t) => ({
+        xToken: !!t,
+        preview: t ? t.slice(0, 4) + '\u2026' + t.slice(-4) : ''
+      }));
     case 'cr:catalog':
       return Promise.resolve({
         chatModels: CRNvidia.CHAT_MODELS,

@@ -118,5 +118,52 @@
     return out;
   }
 
-  globalThis.CRHeuristics = { run };
+  /**
+   * Social threads only: the same text posted by several different accounts in one thread
+   * (copy-paste replies are a common sign of coordinated posting). Needs no API.
+   */
+  function runThread(segments, lang) {
+    const posts = new Map();
+    for (const s of segments) {
+      if (!s.post) continue;
+      const p = posts.get(s.post.index) || { info: s.post, segs: [] };
+      p.segs.push(s);
+      posts.set(s.post.index, p);
+    }
+    const groups = new Map();
+    for (const p of posts.values()) {
+      const text = p.segs.map((s) => s.text).join(' ');
+      if (CRUtil.words(text).length < 6) continue;
+      const key = CRUtil.normalize(text);
+      (groups.get(key) || groups.set(key, []).get(key)).push(p);
+    }
+    const out = [];
+    for (const group of groups.values()) {
+      const authors = [...new Set(group.map((p) => p.info.author))];
+      if (authors.length < 2) continue;
+      const list = authors.join(', ');
+      for (const p of group) {
+        out.push({
+          segmentId: p.segs[0].id,
+          quote: p.segs[0].text,
+          type: 'signal_duplicate_post',
+          category: 'signal',
+          severity: 2,
+          confidence: 0.6,
+          speaker: 'author',
+          explanation: lang === 'ru'
+            ? `Один и тот же текст опубликовали ${authors.length} аккаунта(ов) в этой ветке (${list}). Скопированные ответы бывают признаком скоординированной активности.`
+            : `The same text was posted by ${authors.length} accounts in this thread (${list}). Copy-pasted replies can be a sign of coordinated posting.`,
+          readerQuestion: lang === 'ru'
+            ? 'Это независимые люди или одна кампания?'
+            : 'Are these independent people, or one campaign?',
+          charitableReading: '',
+          source: 'heuristic'
+        });
+      }
+    }
+    return out;
+  }
+
+  globalThis.CRHeuristics = { run, runThread };
 })();

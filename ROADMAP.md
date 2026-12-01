@@ -26,6 +26,24 @@ The automated tests run in Node/jsdom with a fake `browser` API. Check these by 
    Compare passage by passage instead, so reused paragraphs are found inside long articles.
 6. **Show reuse in the page.** Add a `reused` highlight category for sentences found elsewhere, linked to the source.
 
+## 1b. X (Twitter)  [basic]
+- [ ] **Check X's live markup** (`content/sites/x.js → SEL`). The test page copies X's `data-testid`
+      attributes, but X changes its front end often.
+- [ ] **Replies disappear from the page as you scroll** (X keeps only the visible ones in the page), so their
+      highlights vanish. Re-anchor with a `MutationObserver`, or keep findings in the sidebar only.
+- [ ] **More replies than are loaded:** scroll the page automatically, or (paid) fetch the conversation with
+      `conversation_id:<id>` via recent search (7 days only, $0.005 per post).
+- [ ] **"Show more" posts** are analysed only up to the cut. Click the link automatically before extracting.
+- [ ] **Quoted posts** are ignored. Pass them to the model as context for the quoting post.
+- [ ] **Feed / profile / search pages:** analyse each visible post separately, without thread context.
+      Cache per post id and only analyse on demand, to control cost.
+- [ ] **Account signals** (account age, follower ratio) for bot-like replies. That's a user lookup, $0.010 each.
+      Make it opt-in.
+- [ ] **Cost controls:** a confirm dialog with the estimated cost before *Search X for copies*, plus a monthly
+      cap in Settings (count reads locally).
+- [ ] **Public release:** don't ship the X token in the add-on (anyone could extract it). Use a per-user setting
+      or a small proxy server. Read X's Developer Terms on display and storage of post content.
+
 ## 2. Analysis quality  [basic]
 1. **Evaluation set.** No accuracy numbers exist yet.
    - Collect 30–50 annotated paragraphs (EN + RU).

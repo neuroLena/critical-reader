@@ -81,6 +81,10 @@
     }
     const foot = el('div', 'foot');
     foot.append(el('span', 'badge', issue.source === 'ai' ? 'AI · ' + Math.round(issue.confidence * 100) + '% sure' : 'Quick check'));
+    if (issue.post && issue.post.author) {
+      const role = { post: 'original post', reply: 'reply', earlier: 'earlier post' }[issue.post.role] || '';
+      foot.append(el('span', 'badge', issue.post.author + (role ? ' · ' + role : '')));
+    }
     if (issue.speaker === 'quoted') foot.append(el('span', 'badge', 'In a quoted source'));
     if (issue.source === 'ai' && issue.model) foot.append(el('span', '', issue.model.split('/').pop()));
     box.append(foot);

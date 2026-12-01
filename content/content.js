@@ -70,7 +70,10 @@
     }
   });
 
-  document.addEventListener('click', (e) => {
+  // Capture phase on window: runs before the page's own handlers. Needed on X, where clicking
+  // anywhere in a post opens that post; when the click lands on one of our highlights we
+  // show the card and stop the page from navigating.
+  window.addEventListener('click', (e) => {
     if (CRCard.contains(e)) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return; // user is selecting text
@@ -86,11 +89,13 @@
       }
       return;
     }
+    e.preventDefault();
+    e.stopPropagation();
     CRHighlight.setActive(hits[0]);
     const issues = hits.map((id) => CRHighlight.get(id).issue);
     CRCard.show(issues, { left: e.clientX - 20, right: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 });
     browser.runtime.sendMessage({ type: 'cr:pageFocus', id: hits[0] }).catch(() => {});
-  });
+  }, true);
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && CRCard.isOpen()) {

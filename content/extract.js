@@ -172,24 +172,31 @@
       selectionRange = sel.getRangeAt(0).cloneRange();
     }
 
-    const picked = pickBlocks({ selectionRange });
+    // Site adapters (e.g. X threads) take over before the generic article logic.
+    const site = !selectionRange && globalThis.CRSiteX ? CRSiteX.pick(location) : null;
+    if (site && site.unsupported) {
+      return { meta: { url: location.href, title: document.title, lang: '', extractor: 'unsupported', truncated: false, error: site.unsupported }, segments: [] };
+    }
+    const picked = site || pickBlocks({ selectionRange });
+    const items = picked.els.map((x) => (x && x.el ? x : { el: x, info: null }));
     blocks = [];
     segments = [];
     segById = new Map();
 
-    const docLang = (document.documentElement.getAttribute('lang') || '').trim();
+    // On social sites the <html lang> is the UI language, not the posts' language.
+    const docLang = site ? '' : (document.documentElement.getAttribute('lang') || '').trim();
     let total = 0;
     let truncated = false;
     let sample = '';
 
-    for (const el of picked.els) {
+    for (const { el, info } of items) {
       if (truncated) break;
       const map = buildTextMap(el);
       if (!map.text.trim()) continue;
       const heading = HEADING_RE.test(el.tagName);
-      const blockIndex = blocks.push({ el, nodes: map.nodes, text: map.text, heading }) - 1;
+      const blockIndex = blocks.push({ el, nodes: map.nodes, text: map.text, heading, info }) - 1;
       if (sample.length < 2000) sample += ' ' + map.text;
-      const lang = docLang || picked.article?.lang || detectLang(sample);
+      const lang = (el.getAttribute && el.getAttribute('lang')) || docLang || picked.article?.lang || detectLang(sample);
       const parts = heading ? [{ start: 0, end: map.text.length }] : splitSentences(map.text, lang);
       for (const p of parts) {
         const text = CRUtil.squash(map.text.slice(p.start, p.end));
@@ -206,7 +213,7 @@
           break;
         }
         total += text.length;
-        const seg = { id: 's' + (segments.length + 1), blockIndex, start: p.start, end: p.end, text, heading };
+        const seg = { id: 's' + (segments.length + 1), blockIndex, start: p.start, end: p.end, text, heading, post: info };
         segments.push(seg);
         segById.set(seg.id, seg);
       }
@@ -220,9 +227,12 @@
         lang: lang.toLowerCase(),
         extractor: picked.extractor,
         truncated,
-        chars: total
+        chars: total,
+        ...(picked.meta || {})
       },
-      segments: segments.map((s) => ({ id: s.id, text: s.text, heading: s.heading }))
+      segments: segments.map((s) => (s.post
+        ? { id: s.id, text: s.text, heading: s.heading, post: s.post }
+        : { id: s.id, text: s.text, heading: s.heading }))
     };
   }
 

@@ -1,4 +1,8 @@
 module.exports = {
-  ignoreFiles: ['node_modules', 'test', 'package.json', 'package-lock.json', 'README.md', 'ROADMAP.md', '.web-ext-config.cjs', '.gitignore', 'web-ext-artifacts'],
+  ignoreFiles: [
+    'node_modules', 'test', 'package.json', 'package-lock.json',
+    'README.md', 'ROADMAP.md', 'X_API.md',
+    '.web-ext-config.cjs', '.gitignore', '.env', '.env.example', 'publish.sh', 'web-ext-artifacts'
+  ],
   build: { overwriteDest: true }
 };

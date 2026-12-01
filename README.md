@@ -1,4 +1,4 @@
-# Critical Reader (Firefox add-on, prototype v0.1)
+# Critical Reader (Firefox add-on, prototype v0.2)
 
 Highlights passages in web articles that deserve a second look: logical fallacies, manipulation
 techniques, weak evidence and one-sided framing. Click a highlight to see why it was flagged,
@@ -8,6 +8,9 @@ a question to ask yourself, and a charitable reading. A sidebar lists everything
 - **Quick checks:** local word lists for English and Russian. They work with no key and no network.
 - **Similar content elsewhere:** a **mockup**. The web search is simulated. The search-phrase
   picking, the overlap scoring and the semantic similarity (NVIDIA embeddings) are real.
+- **X (Twitter) posts:** open a single post. The post and its loaded replies are analysed from the page
+  (free, no X key), with each finding labelled by author. Copy-pasted replies are flagged.
+  With an X API token in `.env`, *Search X for copies* runs a real (paid) search. See **[X_API.md](X_API.md)**.
 
 > Prototype. It has not been through store review. Page text you analyse is sent to NVIDIA's API.
 
@@ -49,6 +52,10 @@ Built-in pages (about:, addons.mozilla.org, the PDF viewer, Reader View) can nev
 
 ---
 
+### Try X support
+Open any post on x.com, then click the toolbar icon → **Analyze this page**. For the paid copy search,
+put your token in `.env` (copy `.env.example`, see [X_API.md](X_API.md)) and click **Reload** on about:debugging.
+
 ## 2. Put it on GitHub
 
 ```bash
@@ -61,7 +68,8 @@ git remote add origin https://github.com/<you>/critical-reader.git
 git branch -M main
 git push -u origin main
 ```
-`node_modules/` and build output are already in `.gitignore`. Add a LICENSE if you plan to share it.
+`node_modules/`, `.env`, `publish.sh` and build output are already in `.gitignore`.
+`.env.example` is committed so others know which keys exist. Add a LICENSE if you plan to share it.
 The vendored Readability library is Apache-2.0 (`vendor/Readability-LICENSE.md`).
 
 ---
@@ -77,10 +85,13 @@ background/background.js ── injects ──► content/*  (in the page)
    │   │ messages                        anchor.js    model quote → exact DOM Range (no page changes)
    │   │                                 highlight.js CSS Custom Highlight API, one colour per category
    │   │                                 card.js      explanation card in a closed Shadow DOM
+   │   │                                 sites/x.js   X adapter: post + replies, authors, roles
    │   │
    ├── background/heuristics.js   instant local signals (EN/RU word lists)
    ├── background/analyze.js      chunks → prompt → JSON → validation → issues
    ├── background/providers/nvidia.js  integrate.api.nvidia.com (chat + embeddings)
+   ├── background/providers/x.js       api.x.com recent search (paid, token from .env)
+   ├── background/env.js               reads X_* keys from .env
    ├── background/similarity.js   query picking + overlap scoring (+ mock search)
    │
    └── storage.session (per-tab state) ──► sidebar/ (list, filters, similar-content panel)
@@ -111,6 +122,9 @@ Design choices:
 | `background/heuristics.js` | Local EN/RU signals |
 | `background/similarity.js` | Similar-content: query picking, shingle overlap, embeddings, **mock search** |
 | `content/*.js` | Page side: extraction, anchoring, highlights, cards, click handling |
+| `content/sites/x.js` | X (Twitter) adapter: reads the post and replies, authors, roles; skips ads |
+| `background/providers/x.js`, `background/env.js` | X API search + `.env` loader (only `X_*` keys) |
+| `.env.example` → `.env` | Your X token (git-ignored, not packaged) |
 | `sidebar/`, `popup/`, `options/` | UI |
 | `test/` | Node + jsdom tests and the two fixture articles |
 
@@ -120,11 +134,13 @@ Design choices:
 
 ```bash
 npm install
-npm test     # 22 tests: heuristics, JSON parsing, validation, anchoring (EN/RU), and a full
-             # background↔page flow with a fake `browser` API and a fake NVIDIA endpoint
+npm test     # 34 tests: heuristics, JSON parsing, validation, anchoring (EN/RU), X threads,
+             # .env parsing, X search, and full background↔page flows with a fake `browser` API
+             # and fake NVIDIA / X endpoints
 npm run lint # web-ext lint (the only warnings come from the vendored Readability)
 ```
-The tests run in Node/jsdom, not in a real Firefox, and do not call the real NVIDIA API.
+The tests run in Node/jsdom, not in a real Firefox, and do not call the real NVIDIA or X APIs.
+The X test page (`test/fixtures/x-thread.html`) is a simplified copy of X's markup.
 See `ROADMAP.md` for what still needs real-browser testing.
 
 ---
@@ -144,5 +160,6 @@ via *Custom model ID* in Settings. The free tier is rate-limited, and large page
 
 ## Privacy
 When you click Analyze, the extracted article text is sent to `integrate.api.nvidia.com` under your own key.
-"Find similar content" also sends it to the embeddings endpoint. Nothing is sent anywhere else.
-Nothing is sent automatically.
+"Find similar content" also sends it to the embeddings endpoint. On X pages, "Search X for copies" sends up to
+3 short exact phrases to `api.x.com` under the token in `.env`. Nothing is sent anywhere else, and nothing
+is sent automatically.

@@ -12,8 +12,10 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 export const BACKGROUND_FILES = [
   'shared/taxonomy.js',
   'shared/util.js',
+  'background/env.js',
   'background/heuristics.js',
   'background/providers/nvidia.js',
+  'background/providers/x.js',
   'background/analyze.js',
   'background/similarity.js'
 ];
@@ -33,6 +35,7 @@ export const CONTENT_FILES = [
   'vendor/Readability.js',
   'shared/taxonomy.js',
   'shared/util.js',
+  'content/sites/x.js',
   'content/extract.js',
   'content/anchor.js'
 ];

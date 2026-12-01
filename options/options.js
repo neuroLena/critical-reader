@@ -53,6 +53,11 @@ async function init() {
   }
   if (![...$('model').options].some((o) => o.value === s.model)) $('model').append(new Option(s.model, s.model, true, true));
   refreshPermState();
+  const envStatus = await browser.runtime.sendMessage({ type: 'cr:envStatus' });
+  $('xStatus').textContent = envStatus.xToken
+    ? `X token found in .env (${envStatus.preview}).`
+    : 'No X token found. Add X_BEARER_TOKEN to .env, then click Reload on about:debugging.';
+  $('xStatus').className = 'small ' + (envStatus.xToken ? 'ok' : 'muted');
 }
 
 $('toggleKey').addEventListener('click', () => {

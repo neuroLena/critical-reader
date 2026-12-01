@@ -8,6 +8,7 @@ let tabId = null;
 let state = null;
 let filter = { hidden: [], minConfidence: 0.55 };
 let activeId = null;
+let env = { xToken: false };
 
 // ---------------- helpers ----------------
 
@@ -48,7 +49,7 @@ function render() {
   $('empty').hidden = has;
   $('filters').hidden = !has || !state.issues.length;
   $('similar').hidden = !has || !state.segmentCount;
-  $('pageTitle').textContent = has ? state.title || state.url : '';
+  $('pageTitle').textContent = !has ? '' : state.site === 'x' && state.x ? `X post by ${state.x.mainAuthor} + replies` : state.title || state.url;
 
   const running = has && (state.status === 'extracting' || state.status === 'analyzing');
   $('analyze').disabled = running;
@@ -132,6 +133,10 @@ function renderList() {
 
     const row = el('div', 'row1');
     row.append(el('span', '', type.label));
+    if (is.post) {
+      const roleText = { post: 'post', reply: 'reply', earlier: 'earlier post' }[is.post.role] || is.post.role;
+      row.append(el('span', 'who', `${is.post.author} \u00b7 ${roleText}`));
+    }
     let meta = is.source === 'ai' ? Math.round(is.confidence * 100) + '%' : 'quick check';
     if (anchor === 'partial') meta += ' · ≈ match';
     if (anchor === 'sentence') meta += ' · whole sentence';
@@ -170,7 +175,21 @@ function meter(label, value, digits) {
   return row;
 }
 
+function renderSimilarHeader() {
+  const onX = state && state.site === 'x';
+  const real = onX && env.xToken;
+  $('simTitle').textContent = onX ? 'Copies of these posts on X (last 7 days)' : 'Similar content elsewhere';
+  $('simBadge').hidden = real;
+  $('findSimilar').textContent = real ? 'Search X for copies' : 'Find similar content';
+  $('simDesc').textContent = real
+    ? 'Uses your X API token from .env. X charges about $0.005 for each post a search returns; one click reads at most 30 posts (about $0.15).'
+    : onX
+      ? 'Simulated: no X_BEARER_TOKEN in the .env file. With a token, this searches X for posts with the same wording (copy-paste or coordinated posting).'
+      : 'The web search is simulated with made-up pages on .example domains. Picking the search phrases and scoring the overlap are real.';
+}
+
 function renderSimilar() {
+  renderSimilarHeader();
   const out = $('similarOut');
   out.textContent = '';
   const sim = state && state.similar;
@@ -184,18 +203,32 @@ function renderSimilar() {
     out.append(el('p', 'error', sim.error));
     return;
   }
-  out.append(el('div', 'small', 'Exact-phrase searches that would be sent:'));
+  out.append(el('div', 'small', sim.provider === 'x' ? 'Exact-phrase searches sent to X:' : 'Exact-phrase searches that would be sent:'));
   const ql = el('ol', 'queries');
-  for (const q of sim.queries) ql.append(el('li', '', q));
+  sim.queries.forEach((q, i) => ql.append(el('li', '', q + (sim.querySources && sim.querySources[i] ? '  \u2190 ' + sim.querySources[i] : ''))));
   out.append(ql);
+  if (sim.costNote) out.append(el('p', 'muted small', sim.costNote));
   if (sim.embedNote) out.append(el('p', 'muted small', sim.embedNote));
+  if (!sim.results.length) out.append(el('p', 'muted', 'No matching posts found.'));
 
   for (const r of sim.results) {
     const card = el('div', 'sim');
-    card.append(el('div', 't', r.title));
-    card.append(el('div', 'muted small', `${r.domain} · ${r.published}${r.mock ? ' · simulated result' : ''}`));
+    if (r.mock) {
+      card.append(el('div', 't', r.title));
+    } else {
+      const a = el('a', 't', r.title);
+      a.href = r.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      card.append(a);
+    }
+    let sub = `${r.domain} \u00b7 ${r.published}${r.mock ? ' \u00b7 simulated result' : ''}`;
+    if (r.sourceAuthor) sub += ` \u00b7 matches ${r.sourceAuthor}`;
+    if (r.sameThread) sub += ' \u00b7 same thread';
+    card.append(el('div', 'muted small', sub));
+    if (r.snippet && !r.mock) card.append(el('div', 'small', '\u201c' + r.snippet + '\u201d'));
     card.append(el('span', 'verdict ' + r.verdict.key, r.verdict.label));
-    card.append(meter('Our text found there', r.containment));
+    card.append(meter(r.sourceAuthor ? 'Same wording' : 'Our text found there', r.containment));
     card.append(meter('Overall overlap (Jaccard)', r.jaccard));
     card.append(meter('Meaning similarity', r.cosine, true));
     if (r.matches.length) {
@@ -260,5 +293,6 @@ $('conf').addEventListener('input', (e) => saveFilter({ ...filter, minConfidence
 
 (async () => {
   await loadFilter();
+  env = (await browser.runtime.sendMessage({ type: 'cr:envStatus' }).catch(() => null)) || env;
   await switchTab();
 })();

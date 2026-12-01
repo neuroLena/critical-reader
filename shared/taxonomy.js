@@ -85,7 +85,8 @@ globalThis.CR_TAXONOMY = {
     signal_number_no_source: { cat: 'signal', label: 'Number without source', def: '', local: true },
     signal_obviousness: { cat: 'signal', label: '“Obviously” claim', def: '', local: true },
     signal_urgency: { cat: 'signal', label: 'Urgency wording', def: '', local: true },
-    signal_loaded_word: { cat: 'signal', label: 'Charged word', def: '', local: true }
+    signal_loaded_word: { cat: 'signal', label: 'Charged word', def: '', local: true },
+    signal_duplicate_post: { cat: 'signal', label: 'Same text, several accounts', def: '', local: true }
   }
 };
 

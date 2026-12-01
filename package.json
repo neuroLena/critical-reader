@@ -1,6 +1,6 @@
 {
   "name": "critical-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Firefox add-on that highlights logical fallacies, manipulation and weak evidence in web articles (prototype).",
   "scripts": {
     "test": "node --test test/*.test.mjs",
