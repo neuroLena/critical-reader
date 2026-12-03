@@ -144,6 +144,24 @@ The tests run in Node/jsdom, not in a real Firefox, and do not call the real NVI
 The X test page (`test/fixtures/x-thread.html`) is a simplified copy of X's markup.
 See `ROADMAP.md` for what still needs real-browser testing.
 
+### Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: it tests, lints, has Mozilla sign the add-on
+(unlisted), and attaches the installable `.xpi` to a new GitHub release.
+
+One-time setup: create API credentials at <https://addons.mozilla.org/developers/addon/api/key/> with the
+account that owns the add-on id, and save them as the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`.
+
+For each release:
+1. Set the same new `version` in `manifest.json` and `package.json`, and merge that to `main`.
+2. Tag it and push the tag:
+   ```bash
+   git checkout main && git pull
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+Mozilla accepts each version number only once, so every release needs a higher one.
+
 ---
 
 ## 5. Free NVIDIA models used
