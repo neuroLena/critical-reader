@@ -31,7 +31,7 @@ function segNum(id) {
 }
 
 async function currentTab() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await CRApi.tabs.query({ active: true, currentWindow: true });
   return tab || null;
 }
 
@@ -152,7 +152,7 @@ function renderList() {
         activeId = is.id;
         document.querySelectorAll('.item.active').forEach((n) => n.classList.remove('active'));
         item.classList.add('active');
-        browser.tabs.sendMessage(tabId, { type: 'cr:focus', id: is.id }).catch(() => {});
+        CRApi.tabs.sendMessage(tabId, { type: 'cr:focus', id: is.id }).catch(() => {});
       });
     }
     list.append(item);
@@ -246,12 +246,12 @@ function renderSimilar() {
 
 async function saveFilter(f) {
   filter = f;
-  await browser.storage.local.set({ [FILTER_KEY]: f });
+  await CRApi.storage.local.set({ [FILTER_KEY]: f });
   render();
 }
 
 async function loadFilter() {
-  const got = await browser.storage.local.get([FILTER_KEY, 'settings']);
+  const got = await CRApi.storage.local.get([FILTER_KEY, 'settings']);
   const f = got[FILTER_KEY] || {};
   filter = {
     hidden: f.hidden || [],
@@ -263,11 +263,11 @@ async function switchTab() {
   const tab = await currentTab();
   tabId = tab ? tab.id : null;
   activeId = null;
-  state = tabId == null ? null : await browser.runtime.sendMessage({ type: 'cr:getState', tabId });
+  state = tabId == null ? null : await CRApi.runtime.sendMessage({ type: 'cr:getState', tabId });
   render();
 }
 
-browser.runtime.onMessage.addListener((msg) => {
+CRApi.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'cr:state' && msg.tabId === tabId) {
     state = msg.state;
     render();
@@ -280,8 +280,8 @@ browser.runtime.onMessage.addListener((msg) => {
   }
 });
 
-browser.tabs.onActivated.addListener(switchTab);
-browser.tabs.onUpdated.addListener((id, info) => {
+CRApi.tabs.onActivated.addListener(switchTab);
+CRApi.tabs.onUpdated.addListener((id, info) => {
   if (id === tabId && info.status === 'complete') switchTab();
 });
 
@@ -289,7 +289,7 @@ browser.tabs.onUpdated.addListener((id, info) => {
 // so the cached `allSites` flag is checked instead of awaiting permissions.contains().
 function withAccess(go) {
   if (allSites) return go();
-  browser.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
+  CRApi.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
     allSites = ok;
     renderAccess();
     go(); // if refused, the background will still try (works right after a toolbar click)
@@ -301,28 +301,28 @@ function renderAccess() {
 }
 
 async function refreshAccess() {
-  allSites = await browser.permissions.contains({ origins: ['<all_urls>'] });
+  allSites = await CRApi.permissions.contains({ origins: ['<all_urls>'] });
   renderAccess();
 }
 
-$('analyze').addEventListener('click', () => withAccess(() => browser.runtime.sendMessage({ type: 'cr:analyze', tabId })));
-$('reanalyze').addEventListener('click', () => withAccess(() => browser.runtime.sendMessage({ type: 'cr:analyze', tabId, force: true, selectionOnly: !!state?.selectionOnly })));
+$('analyze').addEventListener('click', () => withAccess(() => CRApi.runtime.sendMessage({ type: 'cr:analyze', tabId })));
+$('reanalyze').addEventListener('click', () => withAccess(() => CRApi.runtime.sendMessage({ type: 'cr:analyze', tabId, force: true, selectionOnly: !!state?.selectionOnly })));
 $('allow').addEventListener('click', () => {
-  browser.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
+  CRApi.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
     allSites = ok;
     renderAccess();
   });
 });
-browser.permissions.onAdded.addListener(refreshAccess);
-browser.permissions.onRemoved.addListener(refreshAccess);
-$('cancel').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:cancel', tabId }));
-$('settings').addEventListener('click', () => browser.runtime.openOptionsPage());
-$('findSimilar').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:findSimilar', tabId }));
+CRApi.permissions.onAdded.addListener(refreshAccess);
+CRApi.permissions.onRemoved.addListener(refreshAccess);
+$('cancel').addEventListener('click', () => CRApi.runtime.sendMessage({ type: 'cr:cancel', tabId }));
+$('settings').addEventListener('click', () => CRApi.runtime.openOptionsPage());
+$('findSimilar').addEventListener('click', () => CRApi.runtime.sendMessage({ type: 'cr:findSimilar', tabId }));
 $('conf').addEventListener('input', (e) => saveFilter({ ...filter, minConfidence: Number(e.target.value) }));
 
 (async () => {
   await loadFilter();
   await refreshAccess();
-  env = (await browser.runtime.sendMessage({ type: 'cr:envStatus' }).catch(() => null)) || env;
+  env = (await CRApi.runtime.sendMessage({ type: 'cr:envStatus' }).catch(() => null)) || env;
   await switchTab();
 })();

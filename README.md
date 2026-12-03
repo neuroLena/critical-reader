@@ -1,4 +1,4 @@
-# Critical Reader (Firefox add-on, prototype v0.2)
+# Critical Reader (Firefox and Chrome add-on, prototype v0.2)
 
 Highlights passages in web articles that deserve a second look: logical fallacies, manipulation
 techniques, weak evidence and one-sided framing. Click a highlight to see why it was flagged,
@@ -44,10 +44,18 @@ or press **Alt+Shift+C**.
 With Node installed you can also run `npm install` then `npm run serve` in one terminal and `npm start` in another.
 That launches a fresh Firefox profile with the add-on loaded and the English test page open.
 
+### Chrome
+Requires Chrome **116 or newer** and Node.js (no `npm install` needed for this step).
+1. Run `npm run build:chrome`. It generates `dist/chrome` from the Firefox sources.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `dist/chrome`.
+3. After editing code, build again and click the reload icon on the extension's card.
+
+To include your X token from `.env`, use `npm run build:chrome -- --env` (local use only; do not publish that folder).
+
 ### Why does "Analyze" in the sidebar sometimes say it has no access?
-Firefox only gives an add-on temporary access to a page after you click its **toolbar button**, right-click entry
+The browser only gives an add-on temporary access to a page after you click its **toolbar button**, right-click entry
 or keyboard shortcut, and that access ends when you open another page. The sidebar shows an
-**Allow on all sites** button; click it once and Firefox remembers it, so Analyze works on every page.
+**Allow on all sites** button; click it once and the browser remembers it, so Analyze works on every page.
 (You can revoke it any time in the add-on's Permissions tab.)
 Built-in pages (about:, addons.mozilla.org, the PDF viewer, Reader View) can never be analysed.
 
@@ -115,6 +123,8 @@ Design choices:
 | Path | What it does |
 |---|---|
 | `manifest.json` | Firefox MV3 manifest (sidebar, popup, options, menus, shortcut, data-consent key) |
+| `shared/platform.js` | Defines `CRApi` (the extension API on Firefox and Chrome) and opens the sidebar / side panel |
+| `scripts/build-chrome.mjs` | Generates the Chrome manifest, service worker and `dist/chrome` |
 | `shared/taxonomy.js` | Categories, colours, issue types + definitions (edit here to add a type) |
 | `shared/util.js` | Text normalisation with offset map, hashing, helpers |
 | `background/background.js` | Orchestrator: injection, job control, state, cache, messages |
@@ -143,6 +153,28 @@ npm run lint # web-ext lint (the only warnings come from the vendored Readabilit
 The tests run in Node/jsdom, not in a real Firefox, and do not call the real NVIDIA or X APIs.
 The X test page (`test/fixtures/x-thread.html`) is a simplified copy of X's markup.
 See `ROADMAP.md` for what still needs real-browser testing.
+
+### Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: it tests, lints, has Mozilla sign the add-on
+(unlisted), builds the Chrome package, and attaches the installable `.xpi` and the Chrome `.zip` to a new
+GitHub release.
+
+The Chrome `.zip` is not on the Chrome Web Store. To install it, unzip it and use **Load unpacked** (see *Chrome*
+above). The same file can be uploaded to the Web Store by hand.
+
+One-time setup: create API credentials at <https://addons.mozilla.org/developers/addon/api/key/> with the
+account that owns the add-on id, and save them as the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`.
+
+For each release:
+1. Set the same new `version` in `manifest.json` and `package.json`, and merge that to `main`.
+2. Tag it and push the tag:
+   ```bash
+   git checkout main && git pull
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+Mozilla accepts each version number only once, so every release needs a higher one.
 
 ---
 

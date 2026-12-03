@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check that the tag matches the versions in the repo
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for file in manifest.json package.json; do
+            version="$(jq -r .version "$file")"
+            if [ "$version" != "$tag" ]; then
+              echo "::error file=$file::$file has version $version but the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run lint
+
+      - name: Build the Chrome package
+        run: |
+          npm run build:chrome
+          (cd dist/chrome && zip -r "$GITHUB_WORKSPACE/critical-reader-chrome-${GITHUB_REF_NAME#v}.zip" .)
+
+      # Mozilla accepts each version number once, so signing comes after every check.
+      - name: Sign with Mozilla (unlisted)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::error::Add the AMO_JWT_ISSUER and AMO_JWT_SECRET repository secrets first (see README)"
+            exit 1
+          fi
+          npx web-ext sign --channel unlisted --approval-timeout 900000
+          mv web-ext-artifacts/*.xpi "critical-reader-firefox-${GITHUB_REF_NAME#v}.xpi"
+
+      # Keeps the packages if creating the release fails.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            critical-reader-firefox-*.xpi
+            critical-reader-chrome-*.zip
+          if-no-files-found: error
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" critical-reader-firefox-*.xpi critical-reader-chrome-*.zip --verify-tag --generate-notes

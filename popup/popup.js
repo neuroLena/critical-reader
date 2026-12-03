@@ -1,37 +1,40 @@
+let windowId;
+CRApi.windows.getCurrent().then((w) => { windowId = w.id; });
+
 async function activeTabId() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await CRApi.tabs.query({ active: true, currentWindow: true });
   return tab ? tab.id : null;
 }
 
 async function start(selectionOnly) {
   const tabId = await activeTabId();
   if (tabId == null) return;
-  await browser.runtime.sendMessage({ type: 'cr:analyze', tabId, selectionOnly });
+  await CRApi.runtime.sendMessage({ type: 'cr:analyze', tabId, selectionOnly });
   window.close();
 }
 
-// sidebarAction.open() only works when called synchronously from a click handler,
-// so it comes first, before any await.
+// openSidebar() only works when called synchronously from a click handler,
+// so it comes first, before any await (hence windowId is fetched up front).
 document.getElementById('analyze').addEventListener('click', () => {
-  browser.sidebarAction.open();
+  CRPlatform.openSidebar(windowId);
   start(false);
 });
 document.getElementById('analyzeSel').addEventListener('click', () => {
-  browser.sidebarAction.open();
+  CRPlatform.openSidebar(windowId);
   start(true);
 });
 document.getElementById('sidebar').addEventListener('click', () => {
-  browser.sidebarAction.open();
+  CRPlatform.openSidebar(windowId);
   window.close();
 });
 document.getElementById('settings').addEventListener('click', (e) => {
   e.preventDefault();
-  browser.runtime.openOptionsPage();
+  CRApi.runtime.openOptionsPage();
   window.close();
 });
 
 (async () => {
-  const { settings } = await browser.storage.local.get('settings');
+  const { settings } = await CRApi.storage.local.get('settings');
   const el = document.getElementById('keyStatus');
   if (settings && settings.apiKey) {
     const model = (settings.customModel || settings.model || '').split('/').pop();

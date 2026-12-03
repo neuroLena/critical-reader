@@ -1,13 +1,14 @@
 {
   "name": "critical-reader",
   "version": "0.2.0",
-  "description": "Firefox add-on that highlights logical fallacies, manipulation and weak evidence in web articles (prototype).",
+  "description": "Firefox and Chrome add-on that highlights logical fallacies, manipulation and weak evidence in web articles (prototype).",
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "lint": "web-ext lint",
     "serve": "python3 -m http.server 8000",
     "start": "web-ext run --start-url http://localhost:8000/test/fixtures/sample-article-en.html",
-    "build": "web-ext build"
+    "build": "web-ext build",
+    "build:chrome": "node scripts/build-chrome.mjs"
   },
   "devDependencies": {
     "@mozilla/readability": "^0.6.0",

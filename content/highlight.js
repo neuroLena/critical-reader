@@ -1,4 +1,4 @@
-// Draws issues with the CSS Custom Highlight API (Firefox 140+): no DOM changes,
+// Draws issues with the CSS Custom Highlight API (Firefox 140+, Chrome 105+): no DOM changes,
 // so the page's own scripts and layout are untouched. Styles are injected by the
 // background script as ::highlight(cr-<category>) rules.
 
