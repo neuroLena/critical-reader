@@ -45,9 +45,10 @@ With Node installed you can also run `npm install` then `npm run serve` in one t
 That launches a fresh Firefox profile with the add-on loaded and the English test page open.
 
 ### Why does "Analyze" in the sidebar sometimes say it has no access?
-Firefox only lets the add-on read a page after you click its **toolbar button**, its **right-click entry**
-or the **keyboard shortcut** on that page. To let the sidebar button work by itself, go to
-Settings → *Allow analysis from the sidebar on any site*.
+Firefox only gives an add-on temporary access to a page after you click its **toolbar button**, right-click entry
+or keyboard shortcut, and that access ends when you open another page. The sidebar shows an
+**Allow on all sites** button; click it once and Firefox remembers it, so Analyze works on every page.
+(You can revoke it any time in the add-on's Permissions tab.)
 Built-in pages (about:, addons.mozilla.org, the PDF viewer, Reader View) can never be analysed.
 
 ---

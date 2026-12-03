@@ -9,6 +9,7 @@ let state = null;
 let filter = { hidden: [], minConfidence: 0.55 };
 let activeId = null;
 let env = { xToken: false };
+let allSites = false; // optional <all_urls> permission granted?
 
 // ---------------- helpers ----------------
 
@@ -284,8 +285,36 @@ browser.tabs.onUpdated.addListener((id, info) => {
   if (id === tabId && info.status === 'complete') switchTab();
 });
 
-$('analyze').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:analyze', tabId }));
-$('reanalyze').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:analyze', tabId, force: true, selectionOnly: !!state?.selectionOnly }));
+// permissions.request must run synchronously inside the click handler (user gesture),
+// so the cached `allSites` flag is checked instead of awaiting permissions.contains().
+function withAccess(go) {
+  if (allSites) return go();
+  browser.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
+    allSites = ok;
+    renderAccess();
+    go(); // if refused, the background will still try (works right after a toolbar click)
+  }, () => go());
+}
+
+function renderAccess() {
+  $('access').hidden = allSites;
+}
+
+async function refreshAccess() {
+  allSites = await browser.permissions.contains({ origins: ['<all_urls>'] });
+  renderAccess();
+}
+
+$('analyze').addEventListener('click', () => withAccess(() => browser.runtime.sendMessage({ type: 'cr:analyze', tabId })));
+$('reanalyze').addEventListener('click', () => withAccess(() => browser.runtime.sendMessage({ type: 'cr:analyze', tabId, force: true, selectionOnly: !!state?.selectionOnly })));
+$('allow').addEventListener('click', () => {
+  browser.permissions.request({ origins: ['<all_urls>'] }).then((ok) => {
+    allSites = ok;
+    renderAccess();
+  });
+});
+browser.permissions.onAdded.addListener(refreshAccess);
+browser.permissions.onRemoved.addListener(refreshAccess);
 $('cancel').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:cancel', tabId }));
 $('settings').addEventListener('click', () => browser.runtime.openOptionsPage());
 $('findSimilar').addEventListener('click', () => browser.runtime.sendMessage({ type: 'cr:findSimilar', tabId }));
@@ -293,6 +322,7 @@ $('conf').addEventListener('input', (e) => saveFilter({ ...filter, minConfidence
 
 (async () => {
   await loadFilter();
+  await refreshAccess();
   env = (await browser.runtime.sendMessage({ type: 'cr:envStatus' }).catch(() => null)) || env;
   await switchTab();
 })();

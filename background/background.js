@@ -135,7 +135,7 @@ function friendlyError(e) {
     return m;
   }
   if (/host permission|cannot access|not allowed|permission denied|Missing host|about:|moz-extension|is not supported/i.test(m)) {
-    return 'Firefox did not give the add-on access to this page. Click the Critical Reader toolbar button while on the page (or allow all sites in Settings). Built-in pages such as about:, addons.mozilla.org and the PDF viewer cannot be analysed.';
+    return 'The add-on does not have access to this page. Click "Allow on all sites" in the sidebar once (or use the toolbar button on this page). Built-in pages such as about:, addons.mozilla.org and the PDF viewer can never be analysed.';
   }
   if (/Could not establish connection|Receiving end does not exist/i.test(m)) {
     return 'Could not talk to the page. Reload the page and try again.';

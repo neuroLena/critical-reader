@@ -51,3 +51,6 @@ button.icon { padding: 2px 8px; font-size: 15px; }
 .meter .track { height: 6px; background: var(--bg-soft); border-radius: 3px; overflow: hidden; }
 .meter .fill { height: 100%; background: var(--accent); }
 .matches { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+
+.access { margin: 8px 0 0; padding: 8px; border: 1px solid var(--border, #ccc); border-radius: 6px; background: rgba(255, 212, 59, 0.15); }
+.access button { margin-top: 6px; }
