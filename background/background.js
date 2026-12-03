@@ -2,6 +2,7 @@
 // keeps per-tab state in storage.session and broadcasts updates to the sidebar.
 
 const CONTENT_FILES = [
+  'shared/platform.js',
   'vendor/Readability.js',
   'shared/taxonomy.js',
   'shared/util.js',
@@ -22,7 +23,7 @@ const jobIds = new Map(); // tabId -> id of the job that owns the tab's state (b
 // ---------------- settings ----------------
 
 async function getSettings() {
-  const { settings } = await browser.storage.local.get('settings');
+  const { settings } = await CRApi.storage.local.get('settings');
   return { ...CRAnalyze.DEFAULT_SETTINGS, ...(settings || {}) };
 }
 
@@ -58,7 +59,7 @@ function newState(tabId) {
 async function loadState(tabId) {
   if (states.has(tabId)) return states.get(tabId);
   const key = 'tab:' + tabId;
-  const got = await browser.storage.session.get(key);
+  const got = await CRApi.storage.session.get(key);
   const st = got[key] || null;
   if (st) {
     states.set(tabId, st);
@@ -70,8 +71,8 @@ async function loadState(tabId) {
 async function saveState(st) {
   if (st.jobId && jobIds.get(st.tabId) !== st.jobId) return; // a newer job replaced this one
   states.set(st.tabId, st);
-  await browser.storage.session.set({ ['tab:' + st.tabId]: st });
-  browser.runtime.sendMessage({ type: 'cr:state', tabId: st.tabId, state: st }).catch(() => {});
+  await CRApi.storage.session.set({ ['tab:' + st.tabId]: st });
+  CRApi.runtime.sendMessage({ type: 'cr:state', tabId: st.tabId, state: st }).catch(() => {});
 }
 
 async function clearState(tabId) {
@@ -79,28 +80,28 @@ async function clearState(tabId) {
   jobs.get(tabId)?.abort();
   jobs.delete(tabId);
   jobIds.delete(tabId);
-  await browser.storage.session.remove(['tab:' + tabId, 'seg:' + tabId]);
-  browser.runtime.sendMessage({ type: 'cr:state', tabId, state: null }).catch(() => {});
+  await CRApi.storage.session.remove(['tab:' + tabId, 'seg:' + tabId]);
+  CRApi.runtime.sendMessage({ type: 'cr:state', tabId, state: null }).catch(() => {});
 }
 
 // If the background was unloaded mid-job, mark stale jobs as interrupted.
 (async function recoverOnStartup() {
-  const all = await browser.storage.session.get(null);
+  const all = await CRApi.storage.session.get(null);
   for (const [k, st] of Object.entries(all)) {
     if (k.startsWith('tab:') && (st.status === 'extracting' || st.status === 'analyzing')) {
       st.status = 'error';
       st.error = 'Analysis was interrupted. Run it again.';
-      await browser.storage.session.set({ [k]: st });
+      await CRApi.storage.session.set({ [k]: st });
     }
   }
 })();
 
-// Firefox unloads idle event pages after ~30 s, and a pending fetch() doesn't count as activity.
+// Browsers unload idle background scripts after ~30 s, and a pending fetch() doesn't count as activity.
 // Any extension API call does, so ping one while jobs are running.
 let keepAliveTimer = null;
 function keepAlive(on) {
   if (on && !keepAliveTimer) {
-    keepAliveTimer = setInterval(() => browser.runtime.getPlatformInfo(), 20000);
+    keepAliveTimer = setInterval(() => CRApi.runtime.getPlatformInfo(), 20000);
   } else if (!on && keepAliveTimer && jobs.size === 0) {
     clearInterval(keepAliveTimer);
     keepAliveTimer = null;
@@ -117,25 +118,25 @@ function highlightCss() {
 }
 
 async function ensureInjected(tabId) {
-  const [probe] = await browser.scripting.executeScript({
+  const [probe] = await CRApi.scripting.executeScript({
     target: { tabId },
     func: () => !!window.__crReaderReady
   });
   if (probe && probe.result) return;
-  await browser.scripting.insertCSS({ target: { tabId }, css: highlightCss() });
-  await browser.scripting.executeScript({ target: { tabId }, files: CONTENT_FILES });
+  await CRApi.scripting.insertCSS({ target: { tabId }, css: highlightCss() });
+  await CRApi.scripting.executeScript({ target: { tabId }, files: CONTENT_FILES });
 }
 
 function friendlyError(e) {
   const m = String(e && e.message ? e.message : e);
   if (e && e.source === 'x') {
-    if (e.status === 401) return 'X API rejected the bearer token (401). Check X_BEARER_TOKEN in the .env file, then click Reload in about:debugging.';
+    if (e.status === 401) return 'X API rejected the bearer token (401). Check X_BEARER_TOKEN in the .env file, then reload the add-on.';
     if (e.status === 402 || e.status === 403) return 'X API refused the request (' + e.status + '). Usually this means no credits left or the app lacks access. Check console.x.com. (' + m + ')';
     if (e.status === 429) return 'X API rate limit reached. Wait 15 minutes and try again.';
     return m;
   }
-  if (/host permission|cannot access|not allowed|permission denied|Missing host|about:|moz-extension|is not supported/i.test(m)) {
-    return 'The add-on does not have access to this page. Click "Allow on all sites" in the sidebar once (or use the toolbar button on this page). Built-in pages such as about:, addons.mozilla.org and the PDF viewer can never be analysed.';
+  if (/host permission|cannot access|not allowed|cannot be scripted|permission denied|Missing host|about:|moz-extension|is not supported/i.test(m)) {
+    return 'The add-on does not have access to this page. Click "Allow on all sites" in the sidebar once (or use the toolbar button on this page). Built-in pages such as browser settings, the add-on store and the PDF viewer can never be analysed.';
   }
   if (/Could not establish connection|Receiving end does not exist/i.test(m)) {
     return 'Could not talk to the page. Reload the page and try again.';
@@ -169,7 +170,7 @@ async function addIssues(st, issues) {
     return;
   }
   try {
-    const res = await browser.tabs.sendMessage(st.tabId, { type: 'cr:render', issues: fresh });
+    const res = await CRApi.tabs.sendMessage(st.tabId, { type: 'cr:render', issues: fresh });
     Object.assign(st.anchors, (res && res.anchors) || {});
   } catch (e) {
     st.errors.push({ message: 'Could not draw highlights: ' + friendlyError(e) });
@@ -195,14 +196,15 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
 
   try {
     await ensureInjected(tabId);
-    await browser.tabs.sendMessage(tabId, { type: 'cr:clear' });
-    const ex = await browser.tabs.sendMessage(tabId, {
+    await CRApi.tabs.sendMessage(tabId, { type: 'cr:clear' });
+    const ex = await CRApi.tabs.sendMessage(tabId, {
       type: 'cr:extract',
       selectionOnly,
       maxChars: settings.maxPageChars
     });
     if (ex && ex.meta && ex.meta.error) throw new Error(ex.meta.error);
-    if (!ex || !ex.segments || !ex.segments.length) {
+    if (!ex) throw new Error('The page did not answer. Reload the page and try again.');
+    if (!ex.segments || !ex.segments.length) {
       throw new Error(selectionOnly
         ? 'No text selected. Select a passage first, then use "Analyze selection".'
         : 'Could not find article text on this page.');
@@ -227,7 +229,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
     const postBySeg = new Map(ex.segments.filter((s) => s.post).map((s) => [s.id, CRAnalyze.postSummary(s.post)]));
     const withPost = (list) => list.map((i) => (postBySeg.has(i.segmentId) ? { ...i, post: postBySeg.get(i.segmentId) } : i));
     if (ex.meta.truncated) st.notes.push(`Long page: only the first ${settings.maxPageChars.toLocaleString()} characters were analysed.`);
-    await browser.storage.session.set({ ['seg:' + tabId]: { meta: ex.meta, segments: ex.segments } });
+    await CRApi.storage.session.set({ ['seg:' + tabId]: { meta: ex.meta, segments: ex.segments } });
 
     const language = CRAnalyze.resolveLanguage(settings.outputLanguage, ex.meta.lang);
     st.language = language;
@@ -243,7 +245,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
       st.status = 'done';
       return;
     }
-    if (!(await browser.permissions.contains({ origins: [NVIDIA_ORIGIN] }))) {
+    if (!(await CRApi.permissions.contains({ origins: [NVIDIA_ORIGIN] }))) {
       throw new Error('Access to the NVIDIA API is not granted. Open Settings and click "Grant API access".');
     }
 
@@ -253,7 +255,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
     const cacheKey = 'cache:' + CRUtil.hash([ex.meta.url, model, language, textHash, selectionOnly].join('|'));
 
     if (!force) {
-      const cached = (await browser.storage.local.get(cacheKey))[cacheKey];
+      const cached = (await CRApi.storage.local.get(cacheKey))[cacheKey];
       if (cached) {
         st.fromCache = true;
         await addIssues(st, withPost(cached.issues));
@@ -290,7 +292,7 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
     }
     st.status = 'done';
     if (!result.errors.length) {
-      await browser.storage.local.set({ [cacheKey]: { ts: Date.now(), url: ex.meta.url, issues: aiIssues } });
+      await CRApi.storage.local.set({ [cacheKey]: { ts: Date.now(), url: ex.meta.url, issues: aiIssues } });
       pruneCache();
     }
   } catch (e) {
@@ -314,18 +316,18 @@ async function runAnalysis(tabId, { selectionOnly = false, force = false } = {})
 }
 
 async function pruneCache() {
-  const all = await browser.storage.local.get(null);
+  const all = await CRApi.storage.local.get(null);
   const entries = Object.entries(all).filter(([k]) => k.startsWith('cache:'));
   if (entries.length <= CACHE_LIMIT) return;
   entries.sort((a, b) => a[1].ts - b[1].ts);
-  await browser.storage.local.remove(entries.slice(0, entries.length - CACHE_LIMIT).map(([k]) => k));
+  await CRApi.storage.local.remove(entries.slice(0, entries.length - CACHE_LIMIT).map(([k]) => k));
 }
 
 // ---------------- similar content (mockup) ----------------
 
 async function runFindSimilar(tabId) {
   const st = await loadState(tabId);
-  const seg = (await browser.storage.session.get('seg:' + tabId))['seg:' + tabId];
+  const seg = (await CRApi.storage.session.get('seg:' + tabId))['seg:' + tabId];
   if (!st || !seg) throw new Error('Analyze the page first.');
   st.similar = { status: 'running' };
   await saveState(st);
@@ -351,11 +353,11 @@ async function runFindSimilar(tabId) {
 // ---------------- entry points ----------------
 
 async function activeTabId() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await CRApi.tabs.query({ active: true, currentWindow: true });
   return tab ? tab.id : null;
 }
 
-browser.runtime.onMessage.addListener((msg, sender) => {
+CRApi.runtime.onMessage.addListener((msg, sender) => {
   switch (msg && msg.type) {
     case 'cr:analyze':
       runAnalysis(msg.tabId, { selectionOnly: !!msg.selectionOnly, force: !!msg.force });
@@ -373,8 +375,8 @@ browser.runtime.onMessage.addListener((msg, sender) => {
         .then((r) => ({ ok: true, ms: r.ms }))
         .catch((e) => ({ ok: false, error: friendlyError(e) }));
     case 'cr:clearCache':
-      return browser.storage.local.get(null).then((all) =>
-        browser.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('cache:'))).then(() => ({ ok: true })));
+      return CRApi.storage.local.get(null).then((all) =>
+        CRApi.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('cache:'))).then(() => ({ ok: true })));
     case 'cr:envStatus':
       return CREnv.xToken({ fresh: true }).then((t) => ({
         xToken: !!t,
@@ -391,30 +393,30 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   }
 });
 
-browser.runtime.onInstalled.addListener(() => {
-  browser.menus.create({ id: 'cr-analyze-page', title: 'Critical Reader: analyze this page', contexts: ['page'] });
-  browser.menus.create({ id: 'cr-analyze-selection', title: 'Critical Reader: analyze selected text', contexts: ['selection'] });
+CRApi.runtime.onInstalled.addListener(() => {
+  CRApi.menus.create({ id: 'cr-analyze-page', title: 'Critical Reader: analyze this page', contexts: ['page'] });
+  CRApi.menus.create({ id: 'cr-analyze-selection', title: 'Critical Reader: analyze selected text', contexts: ['selection'] });
 });
 
-browser.menus.onClicked.addListener((info, tab) => {
+CRApi.menus.onClicked.addListener((info, tab) => {
   if (!tab) return;
-  // sidebarAction.open() must be called synchronously inside the user-action handler.
-  browser.sidebarAction.open().catch(() => {});
+  // openSidebar() must be called synchronously inside the user-action handler.
+  CRPlatform.openSidebar(tab.windowId).catch(() => {});
   runAnalysis(tab.id, { selectionOnly: info.menuItemId === 'cr-analyze-selection' });
 });
 
-browser.commands.onCommand.addListener(async (command) => {
+CRApi.commands.onCommand.addListener(async (command, tab) => {
   if (command !== 'analyze-page') return;
-  browser.sidebarAction.open().catch(() => {});
+  CRPlatform.openSidebar(tab?.windowId).catch(() => {});
   const tabId = await activeTabId();
   if (tabId != null) runAnalysis(tabId);
 });
 
-browser.tabs.onRemoved.addListener((tabId) => clearState(tabId));
+CRApi.tabs.onRemoved.addListener((tabId) => clearState(tabId));
 
 // A reload or navigation wipes the page (and our highlights), so drop the tab's results.
 // Without the "tabs" permission changeInfo.url may be missing, so rely on status === 'loading'.
-browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+CRApi.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   if (changeInfo.status !== 'loading') return;
   const st = await loadState(tabId);
   if (!st) return;

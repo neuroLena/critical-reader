@@ -8,13 +8,13 @@
 
   // Visible categories + confidence threshold are shared with the sidebar via storage.local.
   async function loadFilter() {
-    const got = await browser.storage.local.get([FILTER_KEY, 'settings']);
+    const got = await CRApi.storage.local.get([FILTER_KEY, 'settings']);
     const f = got[FILTER_KEY] || {};
     const minConfidence = typeof f.minConfidence === 'number' ? f.minConfidence : got.settings?.minConfidence ?? 0.55;
     CRHighlight.setFilter({ hidden: f.hidden || [], minConfidence });
   }
   loadFilter();
-  browser.storage.onChanged.addListener((changes, area) => {
+  CRApi.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (changes[FILTER_KEY] || changes.settings)) loadFilter();
   });
 
@@ -36,7 +36,7 @@
     return true;
   }
 
-  browser.runtime.onMessage.addListener((msg) => {
+  CRApi.runtime.onMessage.addListener((msg) => {
     switch (msg && msg.type) {
       case 'cr:extract':
         CRHighlight.clear();
@@ -94,7 +94,7 @@
     CRHighlight.setActive(hits[0]);
     const issues = hits.map((id) => CRHighlight.get(id).issue);
     CRCard.show(issues, { left: e.clientX - 20, right: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 });
-    browser.runtime.sendMessage({ type: 'cr:pageFocus', id: hits[0] }).catch(() => {});
+    CRApi.runtime.sendMessage({ type: 'cr:pageFocus', id: hits[0] }).catch(() => {});
   }, true);
 
   document.addEventListener('keydown', (e) => {

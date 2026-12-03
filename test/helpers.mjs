@@ -10,6 +10,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 export const BACKGROUND_FILES = [
+  'shared/platform.js',
   'shared/taxonomy.js',
   'shared/util.js',
   'background/env.js',

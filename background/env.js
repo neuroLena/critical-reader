@@ -33,7 +33,7 @@
   async function load({ fresh = false } = {}) {
     if (!fresh && cache && Date.now() - cachedAt < 10000) return cache;
     try {
-      const res = await fetch(browser.runtime.getURL('.env'), { cache: 'no-store' });
+      const res = await fetch(CRApi.runtime.getURL('.env'), { cache: 'no-store' });
       cache = res.ok ? parseEnv(await res.text()) : {};
     } catch (_) {
       cache = {};
